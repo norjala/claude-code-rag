@@ -100,10 +100,16 @@ class CourseSearchTool(Tool):
                 header += f" - Lesson {lesson_num}"
             header += "]"
             
-            # Track source for the UI
+            # Track source for the UI with lesson link
             source = course_title
             if lesson_num is not None:
                 source += f" - Lesson {lesson_num}"
+                # Try to get lesson link
+                lesson_link = self.store.get_lesson_link(course_title, lesson_num)
+                if lesson_link:
+                    # Embed link invisibly using || separator
+                    source += f"||{lesson_link}"
+            
             sources.append(source)
             
             formatted.append(f"{header}\n{doc}")
@@ -112,6 +118,96 @@ class CourseSearchTool(Tool):
         self.last_sources = sources
         
         return "\n\n".join(formatted)
+
+
+class CourseOutlineTool(Tool):
+    """Tool for retrieving course outlines with lesson information"""
+    
+    def __init__(self, vector_store: VectorStore):
+        self.store = vector_store
+    
+    def get_tool_definition(self) -> Dict[str, Any]:
+        """Return Anthropic tool definition for this tool"""
+        return {
+            "name": "get_course_outline",
+            "description": "Get the complete outline for a course including title, link, and all lessons",
+            "input_schema": {
+                "type": "object",
+                "properties": {
+                    "course_name": {
+                        "type": "string",
+                        "description": "Course title or partial course name to get outline for"
+                    }
+                },
+                "required": ["course_name"]
+            }
+        }
+    
+    def execute(self, course_name: str) -> str:
+        """
+        Execute the outline tool with given course name.
+        
+        Args:
+            course_name: Course name to get outline for
+            
+        Returns:
+            Formatted course outline or error message
+        """
+        # Resolve course name using existing vector store method
+        course_title = self.store._resolve_course_name(course_name)
+        if not course_title:
+            return f"No course found matching '{course_name}'"
+        
+        # Get course metadata from catalog
+        try:
+            results = self.store.course_catalog.get(ids=[course_title])
+            if not results or not results['metadatas'] or not results['metadatas'][0]:
+                return f"Course metadata not found for '{course_title}'"
+            
+            metadata = results['metadatas'][0]
+            return self._format_course_outline(metadata)
+            
+        except Exception as e:
+            return f"Error retrieving course outline: {str(e)}"
+    
+    def _format_course_outline(self, metadata: Dict[str, Any]) -> str:
+        """Format course metadata into a readable outline"""
+        import json
+        
+        # Extract basic course information
+        title = metadata.get('title', 'Unknown Course')
+        instructor = metadata.get('instructor', 'Unknown Instructor')
+        course_link = metadata.get('course_link', '')
+        
+        # Start building the outline
+        outline = [f"**Course Title:** {title}"]
+        
+        if instructor:
+            outline.append(f"**Instructor:** {instructor}")
+        
+        if course_link:
+            outline.append(f"**Course Link:** {course_link}")
+        
+        # Parse and add lessons
+        lessons_json = metadata.get('lessons_json')
+        if lessons_json:
+            try:
+                lessons = json.loads(lessons_json)
+                if lessons:
+                    outline.append("\n**Course Lessons:**")
+                    for lesson in lessons:
+                        lesson_num = lesson.get('lesson_number', '?')
+                        lesson_title = lesson.get('lesson_title', 'Untitled Lesson')
+                        outline.append(f"- Lesson {lesson_num}: {lesson_title}")
+                else:
+                    outline.append("\n**Course Lessons:** No lessons found")
+            except json.JSONDecodeError:
+                outline.append("\n**Course Lessons:** Error parsing lesson data")
+        else:
+            outline.append("\n**Course Lessons:** No lesson information available")
+        
+        return "\n".join(outline)
+
 
 class ToolManager:
     """Manages available tools for the AI"""

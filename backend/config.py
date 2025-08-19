@@ -23,6 +23,10 @@ class Config:
     
     # Database paths
     CHROMA_PATH: str = "./chroma_db"  # ChromaDB storage location
+    
+    # AI Generator settings for sequential tool calling
+    MAX_TOOL_ROUNDS: int = 2         # Maximum number of tool calling rounds per query
+    ENABLE_SEQUENTIAL_TOOLS: bool = True  # Feature flag for sequential tool calling
 
 config = Config()
 
