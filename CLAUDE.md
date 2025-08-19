@@ -20,6 +20,21 @@ chmod +x run.sh
 ./run.sh
 ```
 
+### Code Quality Tools
+```bash
+# Format code automatically
+./scripts/format.sh
+
+# Check code quality (linting, formatting, type checking)
+./scripts/lint.sh
+
+# Run tests
+./scripts/test.sh
+
+# Full quality pipeline (format + lint + test)
+./scripts/quality.sh
+```
+
 ### Manual Start
 ```bash
 cd backend
@@ -220,6 +235,12 @@ Claude-Code-RAG/
 
 ## Common Development Tasks
 
+### Code Quality Workflow
+1. **Before committing**: Run `./scripts/quality.sh` to format, lint, and test
+2. **Quick formatting**: Use `./scripts/format.sh` for automatic code formatting
+3. **Check code quality**: Use `./scripts/lint.sh` for linting and type checking
+4. **Run tests**: Use `./scripts/test.sh` for test execution
+
 ### Adding New Course Documents
 1. Place files in `/docs/` directory
 2. Follow the expected format (see above)
@@ -268,6 +289,12 @@ Key dependencies from `pyproject.toml`:
 - `fastapi==0.116.1` - Web framework
 - `uvicorn==0.35.0` - ASGI server
 - `python-dotenv==1.1.1` - Environment management
+
+### Development Dependencies
+- `black>=24.0.0` - Code formatting
+- `ruff>=0.3.0` - Fast Python linter and formatter
+- `mypy>=1.8.0` - Static type checking
+- `pytest>=8.4.1` - Testing framework
 
 ## Performance Considerations
 
