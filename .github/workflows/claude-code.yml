@@ -3,18 +3,34 @@ name: Claude Code PR Review
 on:
   pull_request:
     types: [opened, synchronize, reopened]
+  issue_comment:
+    types: [created]
 
 permissions:
   contents: read
   pull-requests: write
+  issues: write
   id-token: write
 
 jobs:
   claude-code-review:
     runs-on: ubuntu-latest
+    if: github.event_name == 'pull_request' || (github.event_name == 'issue_comment' && github.event.issue.pull_request && contains(github.event.comment.body, '@claude'))
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          token: ${{ secrets.GITHUB_TOKEN }}
+        
+      - name: Debug PR context
+        run: |
+          echo "Event name: ${{ github.event_name }}"
+          echo "PR number: ${{ github.event.pull_request.number || github.event.issue.number }}"
+          echo "Repository: ${{ github.repository }}"
+          echo "Base branch: ${{ github.event.pull_request.base.ref }}"
+          echo "Head branch: ${{ github.event.pull_request.head.ref }}"
+          git log --oneline -10
         
       - name: Claude Code PR Review
         uses: anthropics/claude-code-action@v1
@@ -22,4 +38,6 @@ jobs:
           github_token: ${{ secrets.GITHUB_TOKEN }}
           anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
           prompt: "/review"
-          claude_args: "--max-turns 5"
+          claude_args: "--max-turns 5 --verbose"
+          trigger_phrase: "@claude"
+          use_sticky_comment: false
