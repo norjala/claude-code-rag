@@ -10,9 +10,38 @@ permissions:
   contents: read
   pull-requests: write
   issues: write
+  actions: read
+  checks: read
   id-token: write
 
 jobs:
+  debug-event:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Debug Event Details
+        run: |
+          echo "=== EVENT DEBUG INFO ==="
+          echo "Event name: ${{ github.event_name }}"
+          echo "Event action: ${{ github.event.action }}"
+          echo "Repository: ${{ github.repository }}"
+          echo "Actor: ${{ github.actor }}"
+          echo "Ref: ${{ github.ref }}"
+          echo "SHA: ${{ github.sha }}"
+          
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            echo "PR Number: ${{ github.event.pull_request.number }}"
+            echo "PR State: ${{ github.event.pull_request.state }}"
+            echo "Base branch: ${{ github.event.pull_request.base.ref }}"
+            echo "Head branch: ${{ github.event.pull_request.head.ref }}"
+          fi
+          
+          if [ "${{ github.event_name }}" = "issue_comment" ]; then
+            echo "Issue/PR Number: ${{ github.event.issue.number }}"
+            echo "Comment Body: ${{ github.event.comment.body }}"
+            echo "Is PR Comment: ${{ !!github.event.issue.pull_request }}"
+            echo "Contains @claude: ${{ contains(github.event.comment.body, '@claude') }}"
+          fi
+
   claude-code-review:
     runs-on: ubuntu-latest
     if: github.event_name == 'pull_request' || (github.event_name == 'issue_comment' && github.event.issue.pull_request && contains(github.event.comment.body, '@claude'))
@@ -20,24 +49,38 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v4
         with:
-          fetch-depth: 0
+          fetch-depth: 2
           token: ${{ secrets.GITHUB_TOKEN }}
         
-      - name: Debug PR context
+      - name: Debug environment before Claude Code
         run: |
-          echo "Event name: ${{ github.event_name }}"
-          echo "PR number: ${{ github.event.pull_request.number || github.event.issue.number }}"
-          echo "Repository: ${{ github.repository }}"
-          echo "Base branch: ${{ github.event.pull_request.base.ref }}"
-          echo "Head branch: ${{ github.event.pull_request.head.ref }}"
-          git log --oneline -10
+          echo "=== PRE-CLAUDE DEBUG ==="
+          echo "Working directory: $(pwd)"
+          echo "Git status:"
+          git status
+          echo "Git log (last 3 commits):"
+          git log --oneline -3
+          echo "Files in current directory:"
+          ls -la
+          echo "GitHub context:"
+          echo "  Event: ${{ github.event_name }}"
+          echo "  PR: ${{ github.event.pull_request.number || github.event.issue.number }}"
+          echo "  Repo: ${{ github.repository }}"
         
-      - name: Claude Code PR Review
+      - name: Claude Code PR Review (Minimal Config)
         uses: anthropics/claude-code-action@v1
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
         with:
           github_token: ${{ secrets.GITHUB_TOKEN }}
           anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
-          prompt: "/review"
-          claude_args: "--max-turns 5 --verbose"
-          trigger_phrase: "@claude"
-          use_sticky_comment: false
+          mode: agent
+        
+      - name: Debug post Claude Code
+        if: always()
+        run: |
+          echo "=== POST-CLAUDE DEBUG ==="
+          echo "Claude Code step completed with status: ${{ job.status }}"
+          echo "Checking for any output files..."
+          find . -name "*claude*" -o -name "*output*" 2>/dev/null || true
